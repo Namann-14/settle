@@ -21,7 +21,7 @@ Personal expense tracker with groups and settlements. Describe an expense in pla
 | `services/ai` | FastAPI + LangGraph (port 8001); chat and expense-extraction agents |
 | `packages/ui` | Shared shadcn/ui primitives (`@settle/ui`) |
 
-Browser -> Next route handlers (`apps/web/src/app/api/**`) -> `services/api` or `services/ai`. See [CLAUDE.md](CLAUDE.md) for architecture details and gotchas, and `llm-docs/` for per-file docs.
+Browser -> Next route handlers (`apps/web/src/app/api/**`) -> `services/api` or `services/ai`. See [CLAUDE.md](CLAUDE.md) for architecture details and gotchas, and [llm-docs](llm-docs/README.md) for per-file docs.
 
 ## Getting started
 
