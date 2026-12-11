@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react";
 
 import { Skeleton } from "@settle/ui/components/skeleton";
 
+import { ChangingValue } from "@/components/dashboard/motion";
 import { BudgetBar } from "@/components/spending/budget-bar";
 import { useSpendingSummary } from "@/hooks/useSpendingSummary";
 import { formatMoney } from "@/lib/balances";
@@ -28,11 +29,11 @@ export function ThisMonthCard() {
   return (
     <Link
       href="/dashboard/spending"
-      className="group flex flex-col gap-3 rounded-2xl border border-border bg-card px-5 py-4 transition-colors outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 sm:flex-row sm:items-center sm:gap-8 md:px-6"
+      className="group flex animate-fade-in flex-col gap-3 rounded-2xl border border-border bg-card px-5 py-4 transition-colors outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 sm:flex-row sm:items-center sm:gap-8 md:px-6"
     >
       <div className="flex items-baseline gap-3 sm:flex-col sm:gap-0.5">
         <span className="text-sm font-semibold">{monthLabel(summary.month)} spending</span>
-        <span className="text-lg font-semibold tracking-tight tabular-nums">{formatMoney(total, c)}</span>
+        <ChangingValue value={formatMoney(total, c)} className="text-lg font-semibold tracking-tight tabular-nums" />
       </div>
       <div className="flex flex-1 flex-col gap-2 text-meta text-muted-foreground">
         {budget ? (

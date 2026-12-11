@@ -6,4 +6,4 @@
 
 **Depends on / used by:** `providers/query-provider.tsx`, `@settle/ui` tooltip/sonner; used by the dashboard layout.
 
-**Decisions & caveats:** Moved out of the root layout so public pages (landing) do not download React Query, tooltips or toasts (decisions.md).
+**Decisions & caveats:** Moved out of the root layout so public pages (landing) do not download React Query, tooltips or toasts (decisions.md). Wraps children in `DashboardMotion` (motion config + LazyMotion) since 2026-11-15.

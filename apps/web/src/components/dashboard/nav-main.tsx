@@ -19,6 +19,8 @@ import {
   SidebarMenuItem,
 } from "@settle/ui/components/sidebar";
 
+import { SelectionPill } from "@/components/dashboard/motion";
+
 export const NAV_ITEMS = [
   { title: "New chat", url: "/dashboard" as const, icon: SquarePen },
   { title: "Overview", url: "/dashboard/overview" as const, icon: LayoutDashboard },
@@ -41,18 +43,25 @@ export function NavMain() {
   return (
     <SidebarGroup>
       <SidebarMenu>
-        {NAV_ITEMS.map((item) => (
-          <SidebarMenuItem key={item.title}>
-            <SidebarMenuButton
-              render={<Link href={item.url} />}
-              isActive={isActive(pathname, item.url)}
-              tooltip={item.title}
-            >
-              <item.icon />
-              <span>{item.title}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ))}
+        {NAV_ITEMS.map((item) => {
+          const active = isActive(pathname, item.url);
+          return (
+            <SidebarMenuItem key={item.title}>
+              <SidebarMenuButton
+                render={<Link href={item.url} />}
+                isActive={active}
+                tooltip={item.title}
+                // The active fill is one shared pill that slides to the new
+                // page, so the static data-active fill is turned off here.
+                className="relative isolate transition-colors duration-150 data-active:bg-transparent"
+              >
+                {active && <SelectionPill id="nav-main" className="rounded-lg bg-sidebar-accent" />}
+                <item.icon />
+                <span>{item.title}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
       </SidebarMenu>
     </SidebarGroup>
   );

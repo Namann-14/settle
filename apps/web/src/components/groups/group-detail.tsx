@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Skeleton } from "@settle/ui/components/skeleton";
 import { cn } from "@settle/ui/lib/utils";
 
+import { ListMotion, m, rowMotion } from "@/components/dashboard/motion";
 import {
   FigureStrip,
   FigureStripSkeleton,
@@ -239,10 +240,11 @@ function GroupExpenses({
   } else {
     body = (
       <ul className="flex animate-fade-in flex-col">
+        <ListMotion>
         {expenses.map((e) => {
           const impact = myImpact(e, meId);
           return (
-            <li key={e.id} className="border-b border-border/50 last:border-b-0">
+            <m.li key={e.id} {...rowMotion} className="border-b border-border/50 last:border-b-0">
               <button
                 type="button"
                 onClick={() => onOpen(e)}
@@ -274,9 +276,10 @@ function GroupExpenses({
                   </span>
                 </span>
               </button>
-            </li>
+            </m.li>
           );
         })}
+      </ListMotion>
       </ul>
     );
   }

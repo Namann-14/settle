@@ -6,4 +6,4 @@
 
 **Depends on / used by:** Uses `@settle/ui` sidebar, `settle-logo.tsx`, `nav-main.tsx`, `nav-chats.tsx`, Clerk. Mounted in the dashboard layout.
 
-**Decisions & caveats:** Nothing notable.
+**Decisions & caveats:** Nothing notable. The footer `UserButton` was removed on 2026-11-15: the topbar already carries the account menu, so the avatar appeared twice.

@@ -13,6 +13,8 @@ import {
 import { Skeleton } from "@settle/ui/components/skeleton";
 import { cn } from "@settle/ui/lib/utils";
 
+import { LedgerPreview } from "@/components/dashboard/ledger-preview";
+import { ChangingValue, ListMotion, m, rowMotion } from "@/components/dashboard/motion";
 import { buttonClass } from "@/components/dashboard/panel";
 import { ExpenseSheet, type ExpenseSheetSeed } from "@/components/expenses/expense-sheet";
 import { CreateGroupDialog } from "@/components/groups/create-group-dialog";
@@ -55,9 +57,10 @@ function Headline({ standing, groupCount }: { standing: Standing; groupCount: nu
       sentence = (
         <>
           You’re{" "}
-          <span className={amount > 0 ? "text-primary" : "text-destructive"}>
-            {formatMoney(amount, currency)}
-          </span>{" "}
+          <ChangingValue
+            value={formatMoney(amount, currency)}
+            className={amount > 0 ? "text-primary" : "text-destructive"}
+          />{" "}
           {amount > 0 ? "ahead" : "behind"}
         </>
       );
@@ -162,7 +165,7 @@ function LedgerColumn({
       <div className="flex items-baseline justify-between gap-4 border-b border-border pb-3">
         <h2 className="text-sm font-semibold">{owed ? "Owed to you" : "You owe"}</h2>
         <span className={cn("font-display text-figure leading-none tabular-nums", rows.length ? tone : "text-muted-foreground")}>
-          {formatTotals(totals, currency)}
+          <ChangingValue value={formatTotals(totals, currency)} />
         </span>
       </div>
       {rows.length === 0 ? (
@@ -171,9 +174,11 @@ function LedgerColumn({
         </p>
       ) : (
         <ul className="flex flex-col">
+          <ListMotion>
           {visible.map((row) => (
-            <li
+            <m.li
               key={`${row.userId}:${row.currency}`}
+              {...rowMotion}
               className="grid grid-cols-[2rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 border-b border-border/50 py-3 last:border-b-0"
             >
               <span
@@ -204,8 +209,9 @@ function LedgerColumn({
                   <SettleUpButton row={row} meId={meId} onRecord={onRecord} />
                 )}
               </div>
-            </li>
+            </m.li>
           ))}
+          </ListMotion>
         </ul>
       )}
       {rows.length > VISIBLE_ROWS && (
@@ -290,33 +296,30 @@ export function StandingSection() {
     );
   } else if ((groups ?? []).length === 0) {
     body = (
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+      <div className="grid animate-fade-in items-center gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
+        <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">Nothing to settle yet</h1>
-            <p className="max-w-xl text-sm text-muted-foreground">
+            <h1 className="text-2xl font-semibold tracking-tight text-balance">Nothing to settle yet</h1>
+            <p className="max-w-md text-sm text-pretty text-muted-foreground">
               Start a group for your flat, a trip or date nights. Balances and who owes whom show up here as soon
               as someone adds an expense.
             </p>
           </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setCreatingGroup(true)} className={buttonClass()}>
+              <Users />
+              Start a group
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpense({ mode: "create", groupId: null })}
+              className={buttonClass({ variant: "secondary" })}
+            >
+              Add a personal expense
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setCreatingGroup(true)}
-            className={buttonClass()}
-          >
-            <Users />
-            Start a group
-          </button>
-          <button
-            type="button"
-            onClick={() => setExpense({ mode: "create", groupId: null })}
-            className={buttonClass({ variant: "secondary" })}
-          >
-            Add a personal expense
-          </button>
-        </div>
+        <LedgerPreview currency={currency} />
       </div>
     );
   } else {
@@ -366,9 +369,10 @@ export function StandingSection() {
                 {[...net].map(([c, amount], i) => (
                   <span key={c}>
                     {i > 0 && " + "}
-                    <span className={amount > 0.005 ? "text-primary" : amount < -0.005 ? "text-destructive" : undefined}>
-                      {formatMoney(amount, c, { signed: true })}
-                    </span>
+                    <ChangingValue
+                      value={formatMoney(amount, c, { signed: true })}
+                      className={amount > 0.005 ? "text-primary" : amount < -0.005 ? "text-destructive" : undefined}
+                    />
                   </span>
                 ))}
               </span>

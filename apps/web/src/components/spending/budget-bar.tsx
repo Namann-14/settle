@@ -41,7 +41,7 @@ export function BudgetBar({
     >
       <span
         className={cn(
-          "absolute inset-y-0 left-0 rounded-full",
+          "absolute inset-y-0 left-0 animate-bar-in rounded-full",
           level === "over" && "bg-destructive",
           level === "warn" && "bg-destructive/60",
         )}

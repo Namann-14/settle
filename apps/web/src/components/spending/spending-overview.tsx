@@ -313,7 +313,7 @@ function CategoryBreakdown({ summary }: { summary: SpendingSummary }) {
                   ) : (
                     <div className="h-1 overflow-hidden rounded-full bg-muted">
                       <span
-                        className="block h-full rounded-full"
+                        className="block h-full animate-bar-in rounded-full"
                         style={{
                           width: `${total > 0 ? (amount / total) * 100 : 0}%`,
                           backgroundColor: categoryColor(cat.color, i),

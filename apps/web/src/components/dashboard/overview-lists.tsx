@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { Skeleton } from "@settle/ui/components/skeleton";
 import { cn } from "@settle/ui/lib/utils";
 
+import { ListMotion, m, rowMotion } from "@/components/dashboard/motion";
 import { Panel, PanelHeader, rowClass } from "@/components/dashboard/panel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useExpenses } from "@/hooks/useExpenses";
@@ -92,12 +93,13 @@ export function GroupsList() {
       ) : (groups ?? []).length === 0 ? (
         <p className="py-3 text-sm text-muted-foreground">No groups yet.</p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="flex animate-fade-in flex-col">
+          <ListMotion>
           {(groups ?? []).map((group) => {
             const entry = standing.groupNet.get(group.id);
             const net = entry?.net ?? 0;
             return (
-              <li key={group.id}>
+              <m.li key={group.id} {...rowMotion}>
                 <Link
                   href={`/dashboard/groups/${group.id}`}
                   className={cn(rowClass, "-mx-2 rounded-lg px-2 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50")}
@@ -111,9 +113,10 @@ export function GroupsList() {
                     </span>
                   )}
                 </Link>
-              </li>
+              </m.li>
             );
           })}
+          </ListMotion>
         </ul>
       )}
     </ListPanel>
@@ -188,9 +191,10 @@ export function RecentActivity() {
       ) : items.length === 0 ? (
         <p className="py-3 text-sm text-muted-foreground">No expenses or payments yet.</p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="flex animate-fade-in flex-col">
+          <ListMotion>
           {items.map((item) => (
-            <li key={item.id} className={rowClass}>
+            <m.li key={item.id} className={rowClass} {...rowMotion}>
               <div className="flex min-w-0 flex-col">
                 <span className="truncate font-medium">{item.title}</span>
                 <span className="truncate text-xs text-muted-foreground">{item.detail}</span>
@@ -204,8 +208,9 @@ export function RecentActivity() {
               >
                 {item.amount}
               </span>
-            </li>
+            </m.li>
           ))}
+          </ListMotion>
         </ul>
       )}
     </ListPanel>
