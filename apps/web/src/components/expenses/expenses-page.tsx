@@ -6,6 +6,7 @@ import { Plus, Search } from "lucide-react";
 import { Skeleton } from "@settle/ui/components/skeleton";
 import { cn } from "@settle/ui/lib/utils";
 
+import { ListMotion, m, rowMotion } from "@/components/dashboard/motion";
 import {
   FigureStrip,
   FigureStripSkeleton,
@@ -162,12 +163,13 @@ export function ExpensesPage() {
   else
     ledger = (
       <ul className="animate-fade-in">
+        <ListMotion>
         {expenses.map((e) => {
           const impact = myImpact(e, me?.id);
           const share = e.splits.find((s) => s.user_id === me?.id);
           const payerName = displayName(names, e.paid_by_id, me?.id);
           return (
-            <li key={e.id} className="border-b border-border/50 last:border-b-0">
+            <m.li key={e.id} {...rowMotion} className="border-b border-border/50 last:border-b-0">
               <button
                 type="button"
                 onClick={() => setSeed({ mode: "edit", expense: e })}
@@ -199,9 +201,10 @@ export function ExpensesPage() {
                   <Impact value={impact} currency={e.currency} />
                 </span>
               </button>
-            </li>
+            </m.li>
           );
         })}
+      </ListMotion>
       </ul>
     );
 

@@ -1,7 +1,10 @@
 import Link from "next/link";
 import type { Route } from "next";
+import { useId } from "react";
 
 import { cn } from "@settle/ui/lib/utils";
+
+import { ChangingValue, SelectionPill } from "@/components/dashboard/motion";
 
 // The dashboard's shared page vocabulary. Every signed-in page is built from
 // these so headers, surfaces, figures, tabs and buttons read the same
@@ -130,7 +133,7 @@ export function FigureStrip({ figures, className }: { figures: Figure[]; classNa
               f.tone && toneClass[f.tone],
             )}
           >
-            {f.value}
+            {typeof f.value === "string" ? <ChangingValue value={f.value} /> : f.value}
           </dd>
           {f.hint && <dd className="col-span-2 truncate text-xs text-muted-foreground">{f.hint}</dd>}
         </div>
@@ -161,7 +164,7 @@ export function FigureStripSkeleton({ count = 3 }: { count?: number }) {
 }
 
 const buttonBase =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 ease-out outline-none active:translate-y-px focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
 const buttonVariants = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/85",
   secondary: "border border-border bg-card text-foreground hover:bg-muted",
@@ -186,9 +189,11 @@ export function buttonClass({
   return cn(buttonBase, buttonVariants[variant], buttonSizes[size], className);
 }
 
+// The selected option's fill is one shared pill that slides between options
+// (SelectionPill), so the track reads as a single control.
 const segmentItem =
-  "inline-flex h-10 shrink-0 items-center rounded-full px-2.5 text-meta sm:h-8 sm:px-3.5 transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-const segmentActive = "bg-accent font-medium text-accent-foreground";
+  "relative isolate inline-flex h-10 shrink-0 items-center rounded-full px-2.5 text-meta sm:h-8 sm:px-3.5 transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
+const segmentActive = "font-medium text-accent-foreground";
 const segmentIdle = "text-muted-foreground hover:text-foreground";
 const segmentTrack =
   "inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full border border-border bg-card p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
@@ -207,6 +212,7 @@ export function Segmented<T extends string>({
   label: string;
   className?: string;
 }) {
+  const pill = useId();
   return (
     <div role="radiogroup" aria-label={label} className={cn(segmentTrack, className)}>
       {options.map((o, i) => (
@@ -228,6 +234,7 @@ export function Segmented<T extends string>({
           }}
           className={cn(segmentItem, value === o.id ? segmentActive : segmentIdle)}
         >
+          {value === o.id && <SelectionPill id={pill} />}
           {o.label}
         </button>
       ))}
@@ -247,6 +254,7 @@ export function SegmentedNav({
   label: string;
   className?: string;
 }) {
+  const pill = useId();
   return (
     <nav aria-label={label} className={cn(segmentTrack, "self-start", className)}>
       {items.map((item) => {
@@ -258,6 +266,7 @@ export function SegmentedNav({
             aria-current={active ? "page" : undefined}
             className={cn(segmentItem, active ? segmentActive : segmentIdle)}
           >
+            {active && <SelectionPill id={pill} />}
             {item.label}
           </Link>
         );

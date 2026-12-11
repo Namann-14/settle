@@ -313,10 +313,18 @@ All signed-in pages are built from `apps/web/src/components/dashboard/panel.tsx`
 - **Filters** (`Segmented`, `SegmentedNav`, `SearchField`): a pill track on Ledger White with a hairline; the selected option takes Mint Wash with Forest Ink text. Sub-page navigation (Spending) uses the same track.
 - **Buttons** (`buttonClass`): pills. `md` is 36px (40px on phones) at 14px; `sm` is 32px (44px on phones) at 12px. Variants: primary (Banknote Green), secondary (hairline on Ledger White), ghost, danger (Oxblood wash).
 - **AI features** (chat, quick add, settle plan, insights) sit on the same surfaces as everything else. Name them in words ("Settle AI"); no sparkle icons, no dark special-case cards, no gradient or glow.
-- **States:** every panel owns its loading skeleton (shaped like its content), an inline error with a retry, and an empty state that says what to do next in one line.
+- **States:** every panel owns its loading skeleton (shaped like its content), an inline error with a retry, and an empty state that says what to do next in one line. A page-level empty state may show a still of the filled page (`LedgerPreview` on Overview): the real surfaces, a few real words, bars for the rest, cropped at the bottom, never animated.
 
 ### Motion
-One quiet entrance per route (`app/dashboard/template.tsx`: fade and 6px rise, 280ms, ease-out-quint) and an optional 200ms fade when loaded content replaces its skeleton (`animate-fade-in`). State changes (hover fills, selected tabs, focus rings) transition colour only, 150ms. Nothing staggers, bounces, scales, lifts or loops in the app; dialogs and menus keep their shadcn open and close. Everything turns off under `prefers-reduced-motion`.
+Motion in the app answers a cause and never plays on its own. The primitives live in `apps/web/src/components/dashboard/motion.tsx` and share the landing page's ease (`cubic-bezier(0.22, 1, 0.36, 1)`), so the two surfaces move alike.
+- **Route entrance:** one fade and 6px rise per route (`app/dashboard/template.tsx`, 280ms). The only motion on load besides skeleton swaps.
+- **Skeleton to content:** a 200ms fade (`animate-fade-in`).
+- **Selection:** the active fill in pill tracks (`Segmented`, `SegmentedNav`) and the sidebar is one shared pill that slides to the new option (`SelectionPill`, 240ms tween).
+- **Changing values:** when a money figure changes after load (a payment recorded, an expense added), the old value lifts out 6px and the new one settles in (`ChangingValue`, 220ms). Never a count-up, never on first render.
+- **Rows:** rows that arrive or leave after load fade in or out; their neighbours shift by transform (`ListMotion` + `rowMotion`). Rows present on first render do not animate.
+- **Meters:** budget and share bars fill from the left once (`animate-bar-in`, scaleX) and ease to new widths.
+- **Press:** buttons nudge down 1px while pressed; hover changes colour only, 150ms.
+Nothing staggers, bounces, scales on hover, lifts or loops. Transform and opacity only. Dialogs and menus keep their shadcn open and close. Everything turns off under `prefers-reduced-motion`.
 
 ### Ledger (signature)
 Overview's "Owed to you | You owe" two-column ledger: serif totals in each column head, one row per person (initials, name, shared groups, amount, action), a Sidebar-tone footer carrying the net. Rows are the api's fewest-payments transfers summed per person.
@@ -341,4 +349,4 @@ Overview's "Owed to you | You owe" two-column ledger: serif totals in each colum
 - **Don't** parallax, scale or tilt whole blocks on scroll; it was tried and removed as jittery.
 - **Don't** reuse the split-coin logo geometry as decoration.
 - **Don't** put uppercase eyebrows, italic title words, stat tiles with a highlighted or glowing tile, or sparkle icons in the app.
-- **Don't** animate app content on its own: no staggered entrances, hover lifts, icon scaling or count-ups.
+- **Don't** animate app content on its own: no staggered entrances, hover lifts, icon scaling or count-ups. Motion follows a cause (a selection, a changed value, a new row); see Motion.

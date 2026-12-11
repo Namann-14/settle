@@ -115,3 +115,10 @@
 - Restoring a checkpoint now undoes data, not just conversation. Every expense the agent creates is recorded in `ai_chat_expenses` against the turn that added it. Restore (a server call, made the moment the user clicks) soft-deletes the expenses of every later turn through the api, then truncates the history. Retrying a reply forks from the previous checkpoint, so it rolls back the retried turn's expenses too.
 - Not covered: edits or settlements made outside the chat after the expense was added are left alone (the expense is just soft-deleted), and in-memory mode (no `DATABASE_URL`) records nothing, so nothing is rolled back.
 - The chat UI also lined up with the Chain of Thought, Checkpoint and Message patterns: "Done in N steps", a separator Marker with a Restore button, and Copy / Retry / Edit message actions. Good/Bad feedback was skipped because there is nowhere to store it.
+
+## 2026-11-15 Dashboard motion pass
+
+- The user asked for subtle, professional animation in the dashboard that doesn't stand out from the rest of the site. The rule moved from "nothing animates" to "motion answers a cause": sliding selection pills (filters, Spending tabs, sidebar), money values that swap in place when they change, rows that fade in or out after load, meters that fill once. Still no stagger, hover lift, count-up or loop. Primitives live in `components/dashboard/motion.tsx`; DESIGN.md "Motion" is the rulebook.
+- Motion uses `motion/react` (already a dependency for the landing page) with `LazyMotion` `domMax` in the dashboard only, and the landing page's ease curve.
+- The Overview no-groups empty state shows a still of the ledger (`LedgerPreview`), built to the stageshow skill's craft rules on the app's own surfaces.
+- The sidebar footer avatar was dropped; the topbar already has the account menu.
