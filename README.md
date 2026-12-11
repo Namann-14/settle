@@ -17,8 +17,8 @@ Personal expense tracker with groups and settlements. Describe an expense in pla
 | --- | --- |
 | `apps/web` | Next.js 16 / React 19 app (port 3001): Clerk auth, TanStack Query, AI SDK chat UI, Tailwind 4 |
 | `apps/fumadocs` | Public docs site (serves `llms.txt`) |
-| `services/api` | FastAPI + SQLAlchemy 2 + Alembic + Postgres (port 8000); source of truth for data and permissions |
-| `services/ai` | FastAPI + LangGraph (port 8001); chat and expense-extraction agents |
+| [`services/api`](services/api/README.md) | FastAPI + SQLAlchemy 2 + Alembic + Postgres (port 8000); source of truth for data and permissions |
+| [`services/ai`](services/ai/README.md) | FastAPI + LangGraph (port 8001); chat and expense-extraction agents |
 | `packages/ui` | Shared shadcn/ui primitives (`@settle/ui`) |
 
 Browser -> Next route handlers (`apps/web/src/app/api/**`) -> `services/api` or `services/ai`. See [CLAUDE.md](CLAUDE.md) for architecture details and gotchas, and [llm-docs](llm-docs/README.md) for per-file docs.
