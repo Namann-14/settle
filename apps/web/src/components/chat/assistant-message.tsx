@@ -1,19 +1,20 @@
 "use client";
 
-import { Badge } from "@settle/ui/components/badge";
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceDescription,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@settle/ui/components/trace";
+import { ToolCall } from "@/components/tool-call";
+import { RunActivity } from "@/components/run-activity";
+import { ThinkingIndicator } from "@/components/thinking-indicator";
+import { DataTable } from "@/components/data-table";
+import { GenerativeWeather } from "@/components/chat/generative-weather";
+import { ActivityTimeline } from "@/components/chat/activity-timeline";
+import { StreamingText } from "@/components/chat/catalog/streaming-text";
+import { GuardrailNotice } from "@/components/chat/catalog/guardrail-notice";
+import { ReasoningPanel } from "@/components/chat/reasoning-panel";
+import { ToolError } from "@/components/chat/tool-error";
+import { GenerativeExpenseTable } from "@/components/chat/generative-expense-table";
+import { groupPartByType, MessagePrimitive, useAuiState } from "@assistant-ui/react";
+
 import type { DynamicToolUIPart } from "ai";
-import { Ban, Brain, CircleAlert, CircleCheck, CircleDashed, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   ExpenseConfirmation,
@@ -25,6 +26,40 @@ import { outputLines, readableArgs, toolStep } from "@/components/chat/tool-step
 import type { ChatMessage, ExpensePreview } from "@/lib/chat-types";
 
 const MAX_RESULT_LINES = 6;
+const groupActivity = groupPartByType({
+  "tool-call": ["group-activity"],
+  // Approval cards must remain visible even when activity is collapsed.
+  "tool-call:add_expense": [],
+});
+
+function Reasoning({ text, running }: { text: string; running: boolean }) {
+  const [open, setOpen] = useState<boolean>();
+  return <ReasoningPanel steps={[{ title: "Reasoning", body: text }]}
+    visibleSteps={1} streaming={running} open={open ?? running}
+    onOpenChange={setOpen} restingLabel="Thought" />;
+}
+
+function ActivityGroup({ children, running, awaitingApproval, failed, indices }: {
+  children: ReactNode;
+  running: boolean;
+  awaitingApproval: boolean;
+  failed: boolean;
+  indices: readonly number[];
+}) {
+  const [open, setOpen] = useState<boolean>();
+  const parts = useAuiState((state) => state.message.parts);
+  const groupFailed = failed || indices.some((index) => {
+    const part = parts[index];
+    return part?.type === "tool-call" && part.isError === true;
+  });
+  return <RunActivity
+    status={running ? "running" : awaitingApproval ? "requires-action" : groupFailed ? "error" : "complete"}
+    statusLabel={running ? "Working on it" : awaitingApproval ? "Approval needed" : groupFailed ? "Some steps failed" : "Finished"}
+    open={open ?? (running || awaitingApproval)}
+    onOpenChange={setOpen}
+    entries={[{ id: "activity", kind: "tool", label: "Working on it", content: <><ActivityTimeline indices={indices} />{children}</> }]}
+  />;
+}
 
 const isRunning = (p: DynamicToolUIPart) =>
   p.state === "input-streaming" ||
@@ -34,89 +69,47 @@ const isRunning = (p: DynamicToolUIPart) =>
 // A tool call that changed data, after the user answered its Confirmation:
 // "Added Dinner ₹1,200", "Didn't add Dinner", or why it failed.
 function ExpenseLine({ part, expense }: { part: DynamicToolUIPart; expense: ExpensePreview }) {
+  const [open, setOpen] = useState(false);
   const running = isRunning(part);
   const failed = part.state === "output-error";
-  const denied =
-    part.state === "output-denied" || (part.state === "approval-responded" && !part.approval.approved);
-  // Asked, but the user moved on without answering (only on older turns).
+  const denied = part.state === "output-denied" || (part.state === "approval-responded" && !part.approval.approved);
   const unanswered = part.state === "approval-requested";
-
-  const [title, icon] = running
-    ? [`Adding ${expense.description}…`, <LoaderCircle key="i" className="animate-spin" />]
-    : failed
-      ? [`Couldn't add ${expense.description}`, <CircleAlert key="i" />]
-      : denied
-        ? [`Didn't add ${expense.description}`, <Ban key="i" />]
-        : unanswered
-          ? [`Not answered: ${expense.description}`, <CircleDashed key="i" />]
-          : [`Added ${expense.description}`, <CircleCheck key="i" />];
-
-  return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger>
-        <TraceLine status={running ? "running" : failed ? "error" : unanswered ? "pending" : undefined}>
-          <TraceIcon>{icon}</TraceIcon>
-          <TraceTitle>{title}</TraceTitle>
-          {!failed && <TraceDescription>{expenseAmount(expense)}</TraceDescription>}
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="text-xs">
-        {failed ? part.errorText : expenseSummary(expense)}
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  );
+  const label = failed ? `Couldn't add ${expense.description}` : denied ? `Didn't add ${expense.description}` : unanswered ? `Not answered: ${expense.description}` : `Added ${expense.description}`;
+  return <ToolCall label={label} activeLabel={`Adding ${expense.description}…`} query={expenseAmount(expense)} request={expenseSummary(expense)} result={failed ? part.errorText : denied ? "Denied" : unanswered ? "Awaiting a response" : expenseSummary(expense)} running={running} failed={failed || denied} open={open} onOpenChange={setOpen} />;
 }
 
 // One tool call as a Trace line (the Tool pattern). Expands to the args it
 // was called with and what it found, when there is anything to show.
 function ToolLine({ part }: { part: DynamicToolUIPart }) {
+  const [open, setOpen] = useState(false);
   const step = toolStep(part.toolName);
   const running = isRunning(part);
   const failed = part.state === "output-error";
   const args = readableArgs(part.input);
-  const lines = failed
-    ? [part.errorText]
-    : part.state === "output-available"
-      ? outputLines(part.output)
-      : [];
-  const shown = lines.slice(0, MAX_RESULT_LINES);
-  const Icon = failed ? CircleAlert : step.icon;
-
-  const line = (
-    <TraceLine status={running ? "running" : failed ? "error" : undefined}>
-      <TraceIcon>{running ? <LoaderCircle className="animate-spin" /> : <Icon />}</TraceIcon>
-      <TraceTitle>{running ? `${step.active}…` : failed ? `${step.done} (failed)` : step.done}</TraceTitle>
-      {!running && !failed && lines.length > 0 && (
-        <TraceDescription>
-          {lines.length} {lines.length === 1 ? "result" : "results"}
-        </TraceDescription>
-      )}
-    </TraceLine>
-  );
-
-  if (args.length === 0 && lines.length === 0) return line;
-
+  const lines = failed ? [part.errorText] : part.state === "output-available" ? outputLines(part.output) : [];
+  if (failed) return <ToolError name={step.done} target={args.join(" · ")} message={part.errorText} retrying={false} />;
+  const raw = part.state === "output-available" && typeof part.output === "string" ? part.output : "";
+  const rawRows = raw.split("\n").map((line) => line.trim()).filter(Boolean);
+  const headers = rawRows[0]?.includes(" | ") ? rawRows[0].split(" | ").map((header) => header.trim()) : [];
+  const visible = headers.map((header, index) => ({ header, index })).filter(({ header }) => !/(^|_)id$/i.test(header));
+  const rows = headers.length && visible.length ? rawRows.slice(1).map((line) => line.split(" | ")).filter((cells) => cells.length === headers.length).map((cells) => Object.fromEntries(visible.map(({ index }) => [`column${index}`, cells[index]?.trim() ?? ""]))) : [];
   return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="flex flex-col gap-1.5 text-xs">
-        {args.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {args.map((arg) => (
-              <Badge key={arg} variant="secondary">
-                {arg}
-              </Badge>
-            ))}
-          </div>
-        )}
-        {shown.map((text, i) => (
-          <p key={i} className="truncate">
-            {text}
-          </p>
-        ))}
-        {lines.length > shown.length && <p>and {lines.length - shown.length} more…</p>}
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
+    <div className="space-y-2">
+    <ToolCall
+      label={failed ? `${step.done} (failed)` : step.done}
+      activeLabel={step.active}
+      query={args.join(" · ") || part.toolName}
+      request={args.join(" · ") || "No arguments"}
+      result={lines.slice(0, MAX_RESULT_LINES).join("\n") || (running ? "Running…" : "No results")}
+      running={running}
+      failed={failed}
+      open={open}
+      onOpenChange={setOpen}
+    />
+    {open && part.state === "output-available" && part.toolName === "list_my_expenses" && <GenerativeExpenseTable toolName={part.toolName} output={part.output} />}
+    {open && part.state === "output-available" && part.toolName === "get_current_weather" && <GenerativeWeather output={part.output} />}
+    {open && part.toolName !== "list_my_expenses" && rows.length > 0 && <DataTable caption="Tool result preview" columns={visible.map(({ header, index }) => ({ key: `column${index}`, label: header.replace(/_/g, " "), sortable: true }))} rows={rows} />}
+    </div>
   );
 }
 
@@ -136,108 +129,45 @@ export function AssistantMessage({
   canAnswer: boolean;
   onApproval: (approvalId: string, approved: boolean) => void;
 }) {
-  // undefined = follow the stream (open while it runs, collapsed after); a
-  // user toggle overrides that for the rest of this message's life.
-  const [stepsOpen, setStepsOpen] = useState<boolean>();
-  const [reasoningOpen, setReasoningOpen] = useState<boolean>();
-
   const parts = message.parts;
-  const lastPart = parts.at(-1);
-  const reasoning = parts
-    .flatMap((p) => (p.type === "reasoning" && p.text.trim() ? [p.text] : []))
-    .join("\n\n");
-  const tools = parts.filter((p): p is DynamicToolUIPart => p.type === "dynamic-tool");
-  const texts = parts.flatMap((p) => (p.type === "text" && p.text ? [p.text] : []));
   const previews = new Map(
     parts.flatMap((p) =>
       p.type === "data-expense-approval" ? [[p.data.toolCallId, p.data.expense] as const] : []
     )
   );
 
-  // Waiting on the user: shown as Confirmation cards, not inside the steps.
-  const asking = canAnswer
-    ? tools.filter((t) => t.state === "approval-requested" && previews.has(t.toolCallId))
-    : [];
-  const steps = tools.filter((t) => !asking.includes(t));
-  const failed = steps.filter((t) => t.state === "output-error").length;
-
-  const lastToolIndex = parts.findLastIndex((p) => p.type === "dynamic-tool");
-  const answering = parts.slice(lastToolIndex + 1).some((p) => p.type === "text");
-  const reasoningStreaming = isStreaming && lastPart?.type === "reasoning";
-  const working = isStreaming && !answering;
-
   return (
     <div className="flex flex-col gap-3">
-      {(reasoning || steps.length > 0) && (
-        <Trace>
-          {reasoning && (
-            <TraceCollapsible
-              open={reasoningOpen ?? reasoningStreaming}
-              onOpenChange={setReasoningOpen}
-            >
-              <TraceCollapsibleTrigger>
-                <TraceLine status={reasoningStreaming ? "running" : undefined}>
-                  <TraceIcon>
-                    {reasoningStreaming ? <LoaderCircle className="animate-spin" /> : <Brain />}
-                  </TraceIcon>
-                  <TraceTitle>{reasoningStreaming ? "Thinking" : "Thought"}</TraceTitle>
-                </TraceLine>
-              </TraceCollapsibleTrigger>
-              <TraceCollapsibleContent className="text-xs whitespace-pre-wrap">
-                {reasoning}
-              </TraceCollapsibleContent>
-            </TraceCollapsible>
-          )}
-
-          {steps.length > 0 && (
-            <TraceCollapsible open={stepsOpen ?? working} onOpenChange={setStepsOpen}>
-              <TraceCollapsibleTrigger>
-                <TraceLine status={working ? "running" : failed > 0 ? "error" : undefined}>
-                  <TraceIcon>
-                    {working ? <LoaderCircle className="animate-spin" /> : <CircleCheck />}
-                  </TraceIcon>
-                  <TraceTitle>
-                    {working
-                      ? "Working on it"
-                      : `Done in ${steps.length} ${steps.length === 1 ? "step" : "steps"}`}
-                  </TraceTitle>
-                </TraceLine>
-              </TraceCollapsibleTrigger>
-              <TraceCollapsibleContent keepMounted>
-                <Trace>
-                  {steps.map((part) => {
-                    const expense = previews.get(part.toolCallId);
-                    return expense ? (
-                      <ExpenseLine key={part.toolCallId} part={part} expense={expense} />
-                    ) : (
-                      <ToolLine key={part.toolCallId} part={part} />
-                    );
-                  })}
-                </Trace>
-              </TraceCollapsibleContent>
-            </TraceCollapsible>
-          )}
-        </Trace>
-      )}
-
-      {asking.map((part) => (
-        <ExpenseConfirmation
-          key={part.toolCallId}
-          expense={previews.get(part.toolCallId)!}
-          onAnswer={(approved) =>
-            part.state === "approval-requested" && onApproval(part.approval.id, approved)
+      <MessagePrimitive.GroupedParts groupBy={groupActivity} indicator="empty">
+        {({ part, children }) => {
+          switch (part.type) {
+            case "group-activity":
+              return <ActivityGroup running={isStreaming && part.status.type === "running"}
+                awaitingApproval={canAnswer && part.counts.requiresAction > 0}
+                failed={part.counts.incomplete > 0} indices={part.indices}>{children}</ActivityGroup>;
+            case "reasoning":
+              return part.text.trim() ? <Reasoning text={part.text} running={isStreaming && part.status.type === "running"} /> : <></>;
+            case "tool-call": {
+              const raw = parts.find((candidate): candidate is DynamicToolUIPart => candidate.type === "dynamic-tool" && candidate.toolCallId === part.toolCallId);
+              if (!raw) return <></>;
+              const expense = previews.get(raw.toolCallId);
+              if (expense && raw.state === "approval-requested" && canAnswer) {
+                return <ExpenseConfirmation expense={expense} onAnswer={(approved) => onApproval(raw.approval.id, approved)} />;
+              }
+              return expense ? <ExpenseLine part={raw} expense={expense} /> : <ToolLine part={raw} />;
+            }
+            case "text":
+              return part.text ? (isStreaming && part.status.type === "running"
+                ? <StreamingText segments={[{ text: part.text }]} count={part.text.split(" ").length} streaming className="min-h-0 max-w-none whitespace-pre-wrap" />
+                : <ChatMarkdown>{part.text}</ChatMarkdown>) : <></>;
+            case "indicator":
+              return <ThinkingIndicator label="Thinking…" />;
+            default:
+              return <></>;
           }
-        />
-      ))}
-
-      {texts.map((text, i) => (
-        <ChatMarkdown key={i}>{text}</ChatMarkdown>
-      ))}
-
-      {/* Nothing visible yet (no reasoning text, steps or answer). */}
-      {isStreaming && !reasoning && tools.length === 0 && texts.length === 0 && (
-        <p className="shimmer text-sm text-muted-foreground">Thinking…</p>
-      )}
+        }}
+      </MessagePrimitive.GroupedParts>
+      {parts.some((part) => part.type === "data-guardrail") && <GuardrailNotice title="Response limited" explanation="The provider reported a safety restriction on this response." policy="provider safety" alternatives={[]} />}
     </div>
   );
 }

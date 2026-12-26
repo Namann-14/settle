@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { useChatThreads, useDeleteChatThread } from "@/hooks/useChatThreads";
 import type { ChatThreadSummary } from "@/lib/chat-types";
+import { ThreadSearch } from "@/components/chat/catalog/thread-search";
 import { Button } from "@settle/ui/components/button";
 import {
   Dialog,
@@ -37,6 +38,17 @@ export function NavChats() {
   const { data: threads, isPending, isError } = useChatThreads();
   const deleteThread = useDeleteChatThread();
   const [pendingDelete, setPendingDelete] = useState<ChatThreadSummary | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeId, setActiveId] = useState("");
+
+  const searchThreads = (threads ?? []).map((thread) => {
+    const updated = new Date(thread.updated_at);
+    const today = new Date();
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const group = updated.getTime() >= day ? "Today" : updated.getTime() >= day - 86400000 ? "Yesterday" : "Earlier";
+    return { id: thread.id, title: thread.title, group, preview: "" };
+  });
 
   const confirmDelete = () => {
     const thread = pendingDelete;
@@ -52,7 +64,10 @@ export function NavChats() {
 
   return (
     <SidebarGroup className="min-h-0 flex-1 group-data-[collapsible=icon]:hidden">
-      <SidebarGroupLabel>Recent chats</SidebarGroupLabel>
+      <SidebarGroupLabel className="flex items-center justify-between">Recent chats
+        <button type="button" aria-label="Search chats" aria-expanded={searchOpen} onClick={() => setSearchOpen((open) => !open)} className="rounded p-1 hover:bg-muted focus-visible:outline focus-visible:outline-2"><Search className="size-4" /></button>
+      </SidebarGroupLabel>
+      {searchOpen && <ThreadSearch className="mb-2 max-w-none" threads={searchThreads} query={searchQuery} activeId={activeId} onQueryChange={(value) => { setSearchQuery(value); setActiveId(""); }} onActiveChange={setActiveId} onSelect={(id) => { setSearchOpen(false); router.push(`/dashboard/chat/${id}`); }} />}
       <SidebarMenu className="min-h-0 overflow-y-auto">
         {isPending &&
           Array.from({ length: 5 }, (_, i) => (

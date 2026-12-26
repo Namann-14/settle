@@ -1,15 +1,7 @@
 "use client";
 
-import { Button } from "@settle/ui/components/button";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@settle/ui/components/item";
 import { ReceiptText } from "lucide-react";
+import { ApprovalCard } from "@/components/approval-card";
 
 import type { ExpensePreview } from "@/lib/chat-types";
 
@@ -57,22 +49,15 @@ export function ExpenseConfirmation({
   onAnswer: (approved: boolean) => void;
 }) {
   return (
-    <Item variant="outline" size="sm" className="bg-card" role="group" aria-label="Add this expense?">
-      <ItemMedia variant="icon">
-        <ReceiptText />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>Add {expense.description}?</ItemTitle>
-        <ItemDescription>{expenseSummary(expense)}</ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <Button size="sm" variant="outline" disabled={disabled} onClick={() => onAnswer(false)}>
-          Deny
-        </Button>
-        <Button size="sm" disabled={disabled} onClick={() => onAnswer(true)}>
-          Approve
-        </Button>
-      </ItemActions>
-    </Item>
+    <ApprovalCard
+      state="request"
+      title={`Add ${expense.description}?`}
+      subtitle={expenseAmount(expense)}
+      description={expenseSummary(expense)}
+      icon={<ReceiptText className="size-4" />}
+      allowOnceLabel="Approve"
+      onAllowOnce={disabled ? undefined : () => onAnswer(true)}
+      onDeny={disabled ? undefined : () => onAnswer(false)}
+    />
   );
 }

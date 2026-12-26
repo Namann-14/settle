@@ -6,6 +6,7 @@ export type ChatMessageMetadata = {
   // LangGraph checkpoint the thread was at after this assistant turn; sent
   // back on the next request so restoring a checkpoint forks from here.
   checkpointId?: string;
+  createdAt?: string;
 };
 
 // What the user is asked to approve before the agent adds an expense
@@ -24,6 +25,8 @@ export type ExpensePreview = {
 
 export type ChatDataParts = {
   suggestions: string[];
+  guardrail: { reason: "content-filter" | "refusal" };
+  usage: { inputTokens: number; outputTokens: number; totalTokens: number; calls: number; lastInputTokens: number };
   // Written with id = toolCallId, next to the tool part it belongs to.
   "expense-approval": { toolCallId: string; expense: ExpensePreview };
 };
@@ -33,6 +36,9 @@ export type ChatMessage = UIMessage<ChatMessageMetadata, ChatDataParts>;
 // Chat history as the ai service stores it (services/ai/app/db/chat_store.py).
 export type StoredPart =
   | { type: "reasoning" | "text"; text: string }
+  | { type: "guardrail"; reason: "content-filter" | "refusal" }
+  | { type: "usage"; input_tokens: number; output_tokens: number; total_tokens: number; calls: number; last_input_tokens: number }
+  | { type: "file"; name: string; media_type: string; data: string }
   | {
       type: "tool";
       id: string;
@@ -50,6 +56,7 @@ export type StoredMessage = {
   role: "user" | "assistant";
   parts: StoredPart[];
   checkpoint_id: string | null;
+  created_at?: string | null;
 };
 
 export type ChatThreadSummary = {
@@ -88,12 +95,18 @@ export function toChatMessages(stored: StoredMessage[]): ChatMessage[] {
     .map((m): ChatMessage => ({
       id: m.id,
       role: m.role,
-      metadata: m.checkpoint_id ? { checkpointId: m.checkpoint_id } : undefined,
+      metadata: m.checkpoint_id || m.created_at ? { ...(m.checkpoint_id ? { checkpointId: m.checkpoint_id } : {}), ...(m.created_at ? { createdAt: m.created_at } : {}) } : undefined,
       parts: m.parts.flatMap((p): ChatMessage["parts"] => {
         switch (p.type) {
           case "reasoning":
           case "text":
             return [{ type: p.type, text: p.text, state: "done" }];
+          case "file":
+            return [{ type: "file", filename: p.name, mediaType: p.media_type, url: p.data }];
+          case "guardrail":
+            return [{ type: "data-guardrail", id: "guardrail", data: { reason: p.reason } }];
+          case "usage":
+            return [{ type: "data-usage", id: "usage", data: { inputTokens: p.input_tokens, outputTokens: p.output_tokens, totalTokens: p.total_tokens, calls: p.calls, lastInputTokens: p.last_input_tokens } }];
           case "suggestions":
             return [{ type: "data-suggestions", data: p.items }];
           case "tool":

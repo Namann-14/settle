@@ -64,11 +64,39 @@ async def get_messages(thread_id: str) -> list[dict]:
         return []
     async with pool.connection() as conn:
         cur = await conn.execute(
-            "SELECT id, role, parts, checkpoint_id FROM ai_chat_messages "
+            "SELECT id, role, parts, checkpoint_id, created_at FROM ai_chat_messages "
             "WHERE thread_id = %s ORDER BY seq",
             (thread_id,),
         )
         return await cur.fetchall()
+
+
+async def create_branch(thread_id: str, user_id: str, title: str, messages: list[dict], checkpoint_id: str | None) -> str:
+    """Copy the visible prefix without moving or deleting the original history."""
+    pool = get_pool()
+    if pool is None:
+        raise RuntimeError("Conversation branches require persistent chat storage")
+    branch_id = str(uuid.uuid4())
+    async with pool.connection() as conn, conn.transaction():
+        await conn.execute("INSERT INTO ai_chat_threads (id, user_id, title) VALUES (%s, %s, %s)", (branch_id, user_id, title))
+        for index, message in enumerate(messages):
+            await conn.execute(
+                "INSERT INTO ai_chat_messages (id, thread_id, seq, role, parts, checkpoint_id, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (str(uuid.uuid4()), branch_id, index, message["role"], Jsonb(message["parts"]),
+                 checkpoint_id if index == len(messages) - 1 else None, message["created_at"]),
+            )
+    return branch_id
+
+
+async def set_branch_checkpoint(thread_id: str, checkpoint_id: str, index: int) -> None:
+    pool = get_pool()
+    if pool is None:
+        raise RuntimeError("Conversation branches require persistent chat storage")
+    async with pool.connection() as conn:
+        await conn.execute(
+            "UPDATE ai_chat_messages SET checkpoint_id = %s WHERE thread_id = %s AND seq = %s",
+            (checkpoint_id, thread_id, index),
+        )
 
 
 async def truncate_after_checkpoint(thread_id: str, checkpoint_id: str) -> None:
@@ -94,6 +122,7 @@ async def append_turn(
     user_text: str,
     assistant_parts: list[dict[str, Any]],
     checkpoint_id: str | None,
+    user_parts: list[dict[str, Any]] | None = None,
 ) -> None:
     pool = get_pool()
     if pool is None:
@@ -108,7 +137,7 @@ async def append_turn(
             "INSERT INTO ai_chat_messages (id, thread_id, seq, role, parts, checkpoint_id) VALUES "
             "(%s, %s, %s, 'user', %s, NULL), (%s, %s, %s, 'assistant', %s, %s)",
             (
-                str(uuid.uuid4()), thread_id, seq, Jsonb([{"type": "text", "text": user_text}]),
+                str(uuid.uuid4()), thread_id, seq, Jsonb(user_parts if user_parts is not None else [{"type": "text", "text": user_text}]),
                 str(uuid.uuid4()), thread_id, seq + 1, Jsonb(assistant_parts), checkpoint_id,
             ),
         )

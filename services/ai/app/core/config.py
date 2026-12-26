@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     groq_chat_model: str = "openai/gpt-oss-120b"
     groq_extraction_model: str = "openai/gpt-oss-120b"
     groq_whisper_model: str = "whisper-large-v3-turbo"
+    open_meteo_api_key: str = ""
 
     # receipt OCR needs a vision model; Groq currently exposes none, so this stays
     # "none" until a provider is wired up (see app/llm/vision.py)
