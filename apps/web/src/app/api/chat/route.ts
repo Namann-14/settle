@@ -5,6 +5,7 @@ import {
   generateId,
 } from "ai";
 import { aiErrorStatus, aiFetch } from "@/lib/ai";
+import { lastUserText } from "@/lib/chat-attachments";
 import type { ChatMessage, ExpensePreview } from "@/lib/chat-types";
 
 // Events emitted by the ai service's POST /chat/stream (see
@@ -25,6 +26,8 @@ type AiServiceEvent =
       };
     }
   | { checkpoint_id: string }
+  | { guardrail: "content-filter" | "refusal" }
+  | { usage: { input_tokens: number; output_tokens: number; total_tokens: number; calls: number; last_input_tokens: number } }
   | { suggestions: string[] };
 
 async function* readSseEvents(body: ReadableStream<Uint8Array>) {
@@ -51,14 +54,6 @@ async function* readSseEvents(body: ReadableStream<Uint8Array>) {
   }
 }
 
-function lastUserText(messages: ChatMessage[]): string {
-  const last = messages.findLast((m) => m.role === "user");
-  return (last?.parts ?? [])
-    .map((part) => (part.type === "text" ? part.text : ""))
-    .join("")
-    .trim();
-}
-
 // Answers to a paused turn: the last message is the assistant's, with tool
 // parts the user has just approved or denied (useChat's
 // addToolApprovalResponse, then sendAutomaticallyWhen sends them here).
@@ -79,10 +74,21 @@ export async function POST(request: Request) {
   };
 
   const approvals = approvalAnswers(messages);
-  const message = approvals.length > 0 ? null : lastUserText(messages);
+  let message: string | null;
+  try {
+    message = approvals.length > 0 ? null : lastUserText(messages);
+  } catch (error) {
+    return NextResponse.json({ message: error instanceof Error ? error.message : "Invalid attachment" }, { status: 400 });
+  }
   if (approvals.length === 0 && !message) {
     return NextResponse.json({ message: "Empty message" }, { status: 400 });
   }
+  const lastUser = messages.findLast((item) => item.role === "user");
+  const file = lastUser?.parts.find((part) => part.type === "file");
+  const userParts = file ? [
+    { type: "text", text: lastUser?.parts.flatMap((part) => part.type === "text" ? [part.text] : []).join("") ?? "" },
+    { type: "file", name: (file.filename || "attachment").slice(0, 100), media_type: file.mediaType, data: file.url },
+  ] : undefined;
 
   // Resume from the checkpoint of the latest assistant turn the client still
   // has. Normally that's the thread head anyway; after "Restore checkpoint"
@@ -100,7 +106,7 @@ export async function POST(request: Request) {
       body: JSON.stringify(
         approvals.length > 0
           ? { conversation_id: id, approvals }
-          : { message, conversation_id: id, checkpoint_id: checkpointId ?? null }
+          : { message, conversation_id: id, checkpoint_id: checkpointId ?? null, user_parts: userParts }
       ),
       signal: request.signal,
     });
@@ -172,6 +178,16 @@ export async function POST(request: Request) {
             type: "message-metadata",
             messageMetadata: { checkpointId: event.checkpoint_id },
           });
+        } else if ("usage" in event) {
+          writer.write({ type: "data-usage", id: "usage", data: {
+            inputTokens: event.usage.input_tokens,
+            outputTokens: event.usage.output_tokens,
+            totalTokens: event.usage.total_tokens,
+            calls: event.usage.calls,
+            lastInputTokens: event.usage.last_input_tokens,
+          } });
+        } else if ("guardrail" in event) {
+          writer.write({ type: "data-guardrail", id: "guardrail", data: { reason: event.guardrail } });
         } else if ("suggestions" in event) {
           writer.write({ type: "data-suggestions", data: event.suggestions });
         }

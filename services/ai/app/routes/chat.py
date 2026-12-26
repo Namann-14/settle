@@ -12,12 +12,13 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 from langgraph.types import Command
 
 from app.agents.chat_agent.graph import get_chat_graph
+from app.agents.chat_agent.usage import add_model_usage
 from app.chains.followups import suggest_followups
 from app.core.errors import ApiError
 from app.db import chat_store
 from app.db.persistence import get_checkpointer
 from app.routes.deps import BearerToken
-from app.schemas.chat import ChatRequest, ChatResponse, RestoreRequest, ToolCallTrace
+from app.schemas.chat import BranchRequest, ChatRequest, ChatResponse, RestoreRequest, ToolCallTrace
 from app.services.context import RequestContext, build_request_context
 from app.tools.expense_actions import EXPENSE_APPROVAL
 
@@ -168,6 +169,17 @@ def _tool_output_text(m: ToolMessage) -> str:
     return output[:TOOL_OUTPUT_PREVIEW_CHARS]
 
 
+def _guardrail_reason(message: BaseMessage) -> str | None:
+    """Recognize explicit provider safety signals, never infer from prose."""
+    metadata = getattr(message, "response_metadata", {}) or {}
+    extra = getattr(message, "additional_kwargs", {}) or {}
+    if metadata.get("finish_reason") in {"content_filter", "content-filter"}:
+        return "content-filter"
+    if extra.get("refusal"):
+        return "refusal"
+    return None
+
+
 @router.get("/ping")
 def ping():
     """Liveness check. Deliberately does NOT call Groq — this used to burn an
@@ -218,6 +230,7 @@ async def chat(body: ChatRequest, token: BearerToken):
     await chat_store.append_turn(
         conversation_id,
         user_text=body.message,
+        user_parts=[part.model_dump() for part in body.user_parts] if body.user_parts is not None else None,
         assistant_parts=parts,
         checkpoint_id=await _head_checkpoint_id(conversation_id),
     )
@@ -238,6 +251,8 @@ async def chat_stream(body: ChatRequest, token: BearerToken):
                                                     — turn paused until the user answers
       {"checkpoint_id": ...}                        — thread state after this turn
       {"suggestions": ["...", ...]}                 — follow-up questions
+      {"usage": {...}}                              — provider-reported turn usage
+      {"guardrail": "content-filter"}                — provider-reported content filter
       [DONE]                                        — last event
 
     Text deltas come from stream_mode="messages", filtered to the call_model
@@ -306,6 +321,7 @@ async def chat_stream(body: ChatRequest, token: BearerToken):
                 await chat_store.append_turn(
                     conversation_id,
                     user_text=body.message,
+                    user_parts=[part.model_dump() for part in body.user_parts] if body.user_parts is not None else None,
                     assistant_parts=parts,
                     checkpoint_id=checkpoint_id,
                 )
@@ -331,6 +347,10 @@ async def chat_stream(body: ChatRequest, token: BearerToken):
                     chunk, meta = payload
                     if meta.get("langgraph_node") != "call_model":
                         continue
+                    guardrail = _guardrail_reason(chunk)
+                    if guardrail and not any(p.get("type") == "guardrail" for p in parts):
+                        parts.append({"type": "guardrail", "reason": guardrail})
+                        yield sse({"guardrail": guardrail})
                     # Groq returns gpt-oss reasoning in a separate field, which
                     # langchain-groq surfaces as additional_kwargs.reasoning_content.
                     reasoning = getattr(chunk, "additional_kwargs", {}).get("reasoning_content")
@@ -348,6 +368,13 @@ async def chat_stream(body: ChatRequest, token: BearerToken):
                         continue  # e.g. "__interrupt__", read from the state below
                     for m in update.get("messages", []):
                         if node == "call_model" and isinstance(m, AIMessage):
+                            guardrail = _guardrail_reason(m)
+                            if guardrail and not any(p.get("type") == "guardrail" for p in parts):
+                                parts.append({"type": "guardrail", "reason": guardrail})
+                                yield sse({"guardrail": guardrail})
+                            usage = add_model_usage(parts, m.usage_metadata)
+                            if usage is not None:
+                                yield sse({"usage": {key: value for key, value in usage.items() if key != "type"}})
                             if m.tool_calls:
                                 answer = ""
                             for tc in m.tool_calls:
@@ -408,6 +435,49 @@ async def restore_checkpoint(thread_id: str, body: RestoreRequest, token: Bearer
     if await _authorize_thread(thread_id, ctx.user_id) is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return {"removed_expenses": await _restore(ctx, thread_id, body.checkpoint_id)}
+
+
+@router.post("/threads/{thread_id}/branch")
+async def branch_thread(thread_id: str, body: BranchRequest, token: BearerToken):
+    """Fork before a user message while leaving its original conversation intact."""
+    ctx = await build_request_context(token)
+    thread = await _authorize_thread(thread_id, ctx.user_id)
+    if thread is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    history = await chat_store.get_messages(thread_id)
+    user_messages = [(index, message) for index, message in enumerate(history) if message["role"] == "user"]
+    if body.message_index >= len(user_messages):
+        raise HTTPException(status_code=409, detail="Conversation changed; reload and try again")
+    selected_index, selected = user_messages[body.message_index]
+    actual_text = "".join(p.get("text", "") for p in selected["parts"] if p.get("type") == "text")
+    if selected["role"] != "user" or actual_text != body.original_text:
+        raise HTTPException(status_code=409, detail="Conversation changed; reload and try again")
+    prefix = history[:selected_index]
+    source_checkpoint = prefix[-1].get("checkpoint_id") if prefix else None
+    if prefix and (prefix[-1]["role"] != "assistant" or not source_checkpoint):
+        raise HTTPException(status_code=409, detail="This message has no saved earlier checkpoint to branch from")
+    graph = get_chat_graph()
+    state = await graph.aget_state(_run_config(thread_id, source_checkpoint, ctx.user_id)) if source_checkpoint else None
+    if source_checkpoint and (not state or not state.values):
+        raise HTTPException(status_code=409, detail="The earlier checkpoint is unavailable")
+    branch_id = await chat_store.create_branch(thread_id, ctx.user_id, f"{thread['title']} (branch)"[:THREAD_TITLE_CHARS], prefix, None)
+    try:
+        for index, message in enumerate(prefix):
+            source_id = message.get("checkpoint_id")
+            if not source_id:
+                continue
+            snapshot = state if source_id == source_checkpoint else await graph.aget_state(_run_config(thread_id, source_id, ctx.user_id))
+            if not snapshot or not snapshot.values:
+                continue
+            config = await graph.aupdate_state(_run_config(branch_id, None, ctx.user_id), {
+                "messages": snapshot.values.get("messages", []), "conversation_id": branch_id, "user_id": ctx.user_id,
+            }, as_node="call_model")
+            await chat_store.set_branch_checkpoint(branch_id, config["configurable"]["checkpoint_id"], index)
+    except Exception:
+        await chat_store.delete_thread(branch_id)
+        await get_checkpointer().adelete_thread(branch_id)
+        raise
+    return {"id": branch_id}
 
 
 @router.get("/threads")

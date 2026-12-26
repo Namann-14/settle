@@ -48,6 +48,18 @@ CREATE TABLE IF NOT EXISTS ai_chat_expenses (
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ai_chat_expenses_thread_idx ON ai_chat_expenses (thread_id);
+
+-- Feedback is private to the conversation owner and follows the message if
+-- later turns are removed or the thread is deleted.
+CREATE TABLE IF NOT EXISTS ai_chat_feedback (
+    message_id text NOT NULL REFERENCES ai_chat_messages (id) ON DELETE CASCADE,
+    user_id text NOT NULL,
+    rating text NOT NULL CHECK (rating IN ('positive', 'negative')),
+    reasons jsonb NOT NULL DEFAULT '[]'::jsonb,
+    comment text NOT NULL DEFAULT '',
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (message_id, user_id)
+);
 """
 
 _pool: AsyncConnectionPool | None = None
@@ -66,6 +78,7 @@ async def init_persistence() -> None:
         min_size=1,
         max_size=5,
         open=False,
+        check=AsyncConnectionPool.check_connection,
         # autocommit + dict_row are what AsyncPostgresSaver expects.
         # prepare_threshold=None disables server-side prepared statements,
         # which transaction-mode poolers (e.g. Neon's -pooler endpoint) break.

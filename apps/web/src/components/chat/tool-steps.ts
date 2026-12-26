@@ -1,5 +1,6 @@
 import {
   FileText,
+  CloudSun,
   HandCoins,
   PieChart,
   Receipt,
@@ -24,6 +25,7 @@ const TOOL_STEPS: Record<string, { icon: LucideIcon; active: string; done: strin
   get_group_members: { icon: UserRound, active: "Looking up group members", done: "Looked up group members" },
   list_my_settlements: { icon: HandCoins, active: "Fetching your settlements", done: "Fetched your settlements" },
   add_expense: { icon: ReceiptText, active: "Adding the expense", done: "Added the expense" },
+  get_current_weather: { icon: CloudSun, active: "Checking the weather", done: "Checked the weather" },
 };
 
 export function toolStep(name: string) {
